@@ -25,6 +25,8 @@ flecsi_add_test(implicit
   test/implicit.cc
   INPUTS
   test/implicit.cfg
+  test/implicit-factory.cfg
+  test/implicit-rk-factory.cfg
   LIBRARIES flecsolve
   PROCS 1)
 
