@@ -61,6 +61,9 @@ struct num_traits<std::complex<T>> {
 	static constexpr bool is_complex = true;
 };
 
+template<class T>
+constexpr bool is_complex_v = num_traits<T>::is_complex;
+
 template<class Derived>
 struct with_derived {
 	Derived & derived() { return static_cast<Derived &>(*this); }

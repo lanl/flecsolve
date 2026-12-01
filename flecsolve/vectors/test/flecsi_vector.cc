@@ -390,6 +390,11 @@ int vectest(flecsi::scheduler & s) {
 			tmp.scale(
 				flecsi::make_future(scale_check::scale_value<is_complex>()));
 			check_answer(scale_check{}, tmp);
+			tmp.scale(
+				flecsi::make_future(scale_check::scale_value<is_complex>()) *
+					flecsi::make_future(2.0) / 2.0,
+				x);
+			check_answer(scale_check{}, tmp);
 
 			y.add_scalar(y, recip_check::shift_value<is_complex>());
 			tmp.reciprocal(y);
@@ -400,6 +405,12 @@ int vectest(flecsi::scheduler & s) {
 			               y,
 			               flecsi::make_future(linsum_check::beta),
 			               z);
+			check_answer(linsum_check{}, tmp);
+			tmp.copy(z);
+			tmp.linear_sum(linsum_check::alpha,
+			               y,
+			               0.5 * flecsi::make_future(2 * linsum_check::beta),
+			               tmp);
 			check_answer(linsum_check{}, tmp);
 
 			tmp.axpy(axpy_check::alpha<is_complex>(), x, y);

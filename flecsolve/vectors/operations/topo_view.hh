@@ -51,59 +51,35 @@ struct topo_view {
 	}
 
 	static void zero(vec_data & x) {
-		scheduler().execute<tasks::set_to_scalar>(
-			flecsi::exec::on, x.topo(), x.ref(), 0.0);
+		set_to_scalar(scalar(0), x);
 	}
 
 	static void set_random(vec_data & x, unsigned seed) {
 		scheduler().execute<tasks::set_random>(x.topo(), x.ref(), seed);
 	}
 
-	static void set_to_scalar(scalar alpha, vec_data & x) {
-		scheduler().execute<tasks::set_to_scalar>(
-			flecsi::exec::on, x.topo(), x.ref(), alpha);
+	template<class Alpha>
+	static void set_to_scalar(Alpha alpha, vec_data & x) {
+		scheduler().execute<tasks::template set_to_scalar<task_arg_t<Alpha>>>(
+			flecsi::exec::on, x.topo(), x.ref(), task_arg(std::move(alpha)));
 	}
 
-	template<class F, class T>
-	static void set_to_scalar(future_transform<future<T>, F> alpha,
-	                          vec_data & x) {
-		static_assert(
-			std::is_convertible_v<T, scalar>,
-			"set_to_scalar: future type must be convertible to scalar");
-		scheduler().execute<tasks::template set_to_scalar_future<F, T>>(
-			flecsi::exec::on, x.topo(), x.ref(), alpha.fut, alpha.f);
+	template<class Alpha>
+	static void scale(Alpha alpha, vec_data & x) {
+		scheduler().execute<tasks::template scale_self<task_arg_t<Alpha>>>(
+			flecsi::exec::on, x.topo(), x.ref(), task_arg(std::move(alpha)));
 	}
 
-	static void scale(scalar alpha, vec_data & x) {
-		scheduler().execute<tasks::scale_self>(
-			flecsi::exec::on, x.topo(), x.ref(), alpha);
-	}
-
-	template<class F, class T>
-	static void scale(future_transform<future<T>, F> alpha, vec_data & x) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "scale: future type must be convertible to scalar");
-		scheduler().execute<tasks::template scale_self_future<F, T>>(
-			flecsi::exec::on, x.topo(), x.ref(), alpha.fut, alpha.f);
-	}
-
-	static void scale(scalar alpha, const vec_data & x, vec_data & y) {
+	template<class Alpha>
+	static void scale(Alpha alpha, const vec_data & x, vec_data & y) {
 		flog_assert(x.fid() != y.fid(),
 		            "scale operation: vector data cannot be the same");
-		scheduler().execute<tasks::scale>(
-			flecsi::exec::on, x.topo(), x.ref(), y.ref(), alpha);
-	}
-
-	template<class F, class T>
-	static void scale(future_transform<future<T>, F> alpha,
-	                  const vec_data & x,
-	                  vec_data & y) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "scale: future type must be convertible to scalar");
-		flog_assert(x.fid() != y.fid(),
-		            "scale operation: vector data cannot be the same");
-		scheduler().execute<tasks::template scale_future<F, T>>(
-			flecsi::exec::on, x.topo(), x.ref(), y.ref(), alpha.fut, alpha.f);
+		scheduler().execute<tasks::template scale<task_arg_t<Alpha>>>(
+			flecsi::exec::on,
+			x.topo(),
+			x.ref(),
+			y.ref(),
+			task_arg(std::move(alpha)));
 	}
 
 	static void add(const vec_data & x, const vec_data & y, vec_data & z) {
@@ -177,293 +153,87 @@ struct topo_view {
 		}
 	}
 
-	static void linear_sum(scalar alpha,
+	template<class Alpha, class Beta>
+	static void linear_sum(Alpha alpha,
 	                       const vec_data & x,
-	                       scalar beta,
+	                       Beta beta,
 	                       const vec_data & y,
 	                       vec_data & z) {
-		if (z.fid() == x.fid()) {
-			scheduler().execute<tasks::template linear_sum_self<true>>(
-				flecsi::exec::on, z.topo(), z.ref(), y.ref(), alpha, beta);
-		}
-		else if (z.fid() == y.fid()) {
-			scheduler().execute<tasks::template linear_sum_self<false>>(
-				flecsi::exec::on, z.topo(), x.ref(), z.ref(), alpha, beta);
-		}
-		else {
-			scheduler().execute<tasks::linear_sum>(flecsi::exec::on,
-			                                       z.topo(),
-			                                       z.ref(),
-			                                       alpha,
-			                                       x.ref(),
-			                                       beta,
-			                                       y.ref());
-		}
-	}
-
-	template<class F, class T>
-	static void linear_sum(future_transform<future<T>, F> alpha,
-	                       const vec_data & x,
-	                       scalar beta,
-	                       const vec_data & y,
-	                       vec_data & z) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "linear_sum: future type must be convertible to scalar");
+		using alpha_t = task_arg_t<Alpha>;
+		using beta_t = task_arg_t<Beta>;
 		if (z.fid() == x.fid()) {
 			scheduler()
-				.execute<
-					tasks::template linear_sum_self_alpha_future<true, F, T>>(
+				.execute<tasks::template linear_sum_self<true, alpha_t, beta_t>>(
 					flecsi::exec::on,
 					z.topo(),
 					z.ref(),
 					y.ref(),
-					alpha.fut,
-					alpha.f,
-					beta);
+					task_arg(std::move(alpha)),
+					task_arg(std::move(beta)));
 		}
 		else if (z.fid() == y.fid()) {
 			scheduler()
-				.execute<
-					tasks::template linear_sum_self_alpha_future<false, F, T>>(
+				.execute<tasks::template linear_sum_self<false, alpha_t, beta_t>>(
 					flecsi::exec::on,
 					z.topo(),
-					x.ref(),
 					z.ref(),
-					alpha.fut,
-					alpha.f,
-					beta);
+					x.ref(),
+					task_arg(std::move(alpha)),
+					task_arg(std::move(beta)));
 		}
 		else {
-			scheduler().execute<tasks::template linear_sum_alpha_future<F, T>>(
+			scheduler().execute<tasks::template linear_sum<alpha_t, beta_t>>(
 				flecsi::exec::on,
 				z.topo(),
 				z.ref(),
-				alpha.fut,
-				alpha.f,
+				task_arg(std::move(alpha)),
 				x.ref(),
-				beta,
+				task_arg(std::move(beta)),
 				y.ref());
 		}
 	}
 
-	template<class F, class T>
-	static void linear_sum(scalar alpha,
-	                       const vec_data & x,
-	                       future_transform<future<T>, F> beta,
-	                       const vec_data & y,
-	                       vec_data & z) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "linear_sum: future type must be convertible to scalar");
-		if (z.fid() == x.fid()) {
-			scheduler()
-				.execute<
-					tasks::template linear_sum_self_beta_future<true, F, T>>(
-					flecsi::exec::on,
-					z.topo(),
-					z.ref(),
-					y.ref(),
-					alpha,
-					beta.fut,
-					beta.f);
-		}
-		else if (z.fid() == y.fid()) {
-			scheduler()
-				.execute<
-					tasks::template linear_sum_self_beta_future<false, F, T>>(
-					flecsi::exec::on,
-					z.topo(),
-					x.ref(),
-					z.ref(),
-					alpha,
-					beta.fut,
-					beta.f);
-		}
-		else {
-			scheduler().execute<tasks::template linear_sum_beta_future<F, T>>(
-				flecsi::exec::on,
-				z.topo(),
-				z.ref(),
-				alpha,
-				x.ref(),
-				beta.fut,
-				beta.f,
-				y.ref());
-		}
-	}
-
-	template<class AlphaF, class AlphaT, class BetaF, class BetaT>
-	static void linear_sum(future_transform<future<AlphaT>, AlphaF> alpha,
-	                       const vec_data & x,
-	                       future_transform<future<BetaT>, BetaF> beta,
-	                       const vec_data & y,
-	                       vec_data & z) {
-		static_assert(std::is_convertible_v<AlphaT, scalar>,
-		              "linear_sum: future type must be convertible to scalar");
-		static_assert(std::is_convertible_v<BetaT, scalar>,
-		              "linear_sum: future type must be convertible to scalar");
-		if (z.fid() == x.fid()) {
-			scheduler()
-				.execute<tasks::template linear_sum_self_future<true,
-			                                                    AlphaF,
-			                                                    AlphaT,
-			                                                    BetaF,
-			                                                    BetaT>>(
-					flecsi::exec::on,
-					z.topo(),
-					z.ref(),
-					y.ref(),
-					alpha.fut,
-					alpha.f,
-					beta.fut,
-					beta.f);
-		}
-		else if (z.fid() == y.fid()) {
-			scheduler()
-				.execute<tasks::template linear_sum_self_future<false,
-			                                                    AlphaF,
-			                                                    AlphaT,
-			                                                    BetaF,
-			                                                    BetaT>>(
-					flecsi::exec::on,
-					z.topo(),
-					x.ref(),
-					z.ref(),
-					alpha.fut,
-					alpha.f,
-					beta.fut,
-					beta.f);
-		}
-		else {
-			scheduler()
-				.execute<tasks::template linear_sum_future<AlphaF,
-			                                               AlphaT,
-			                                               BetaF,
-			                                               BetaT>>(
-					flecsi::exec::on,
-					z.topo(),
-					z.ref(),
-					alpha.fut,
-					alpha.f,
-					x.ref(),
-					beta.fut,
-					beta.f,
-					y.ref());
-		}
-	}
-
+	template<class Alpha>
 	static void
-	axpy(scalar alpha, const vec_data & x, const vec_data & y, vec_data & z) {
+	axpy(Alpha alpha, const vec_data & x, const vec_data & y, vec_data & z) {
+		using alpha_t = task_arg_t<Alpha>;
 		if (z.fid() == x.fid()) {
-			scheduler().execute<tasks::template axpy_self<true>>(
-				flecsi::exec::on, z.topo(), z.ref(), y.ref(), alpha);
-		}
-		else if (z.fid() == y.fid()) {
-			scheduler().execute<tasks::template axpy_self<false>>(
-				flecsi::exec::on, z.topo(), z.ref(), x.ref(), alpha);
-		}
-		else {
-			scheduler().execute<tasks::axpy>(
-				flecsi::exec::on, z.topo(), z.ref(), alpha, x.ref(), y.ref());
-		}
-	}
-
-	template<class F, class T>
-	static void axpy(future_transform<future<T>, F> alpha,
-	                 const vec_data & x,
-	                 const vec_data & y,
-	                 vec_data & z) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "axpy: future type must be convertible to scalar");
-		if (z.fid() == x.fid()) {
-			scheduler().execute<tasks::template axpy_self_future<true, F, T>>(
+			scheduler().execute<tasks::template axpy_self<true, alpha_t>>(
 				flecsi::exec::on,
 				z.topo(),
 				z.ref(),
 				y.ref(),
-				alpha.fut,
-				alpha.f);
+				task_arg(std::move(alpha)));
 		}
 		else if (z.fid() == y.fid()) {
-			scheduler().execute<tasks::template axpy_self_future<false, F, T>>(
+			scheduler().execute<tasks::template axpy_self<false, alpha_t>>(
 				flecsi::exec::on,
 				z.topo(),
 				z.ref(),
 				x.ref(),
-				alpha.fut,
-				alpha.f);
+				task_arg(std::move(alpha)));
 		}
 		else {
-			scheduler().execute<tasks::template axpy_future<F, T>>(
+			scheduler().execute<tasks::template axpy<alpha_t>>(
 				flecsi::exec::on,
 				z.topo(),
 				z.ref(),
-				alpha.fut,
-				alpha.f,
+				task_arg(std::move(alpha)),
 				x.ref(),
 				y.ref());
 		}
 	}
 
-	static void
-	axpby(scalar alpha, scalar beta, const vec_data & x, vec_data & z) {
-		scheduler().execute<tasks::axpby>(
-			flecsi::exec::on, z.topo(), z.ref(), x.ref(), alpha, beta);
-	}
-
-	template<class F, class T>
-	static void axpby(future_transform<future<T>, F> alpha,
-	                  scalar beta,
-	                  const vec_data & x,
-	                  vec_data & z) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "axpby: future type must be convertible to scalar");
-		scheduler().execute<tasks::template axpby_alpha_future<F, T>>(
-			flecsi::exec::on,
-			z.topo(),
-			z.ref(),
-			x.ref(),
-			alpha.fut,
-			alpha.f,
-			beta);
-	}
-
-	template<class F, class T>
-	static void axpby(scalar alpha,
-	                  future_transform<future<T>, F> beta,
-	                  const vec_data & x,
-	                  vec_data & z) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "axpby: future type must be convertible to scalar");
-		scheduler().execute<tasks::template axpby_beta_future<F, T>>(
-			flecsi::exec::on,
-			z.topo(),
-			z.ref(),
-			x.ref(),
-			alpha,
-			beta.fut,
-			beta.f);
-	}
-
-	template<class AlphaF, class AlphaT, class BetaF, class BetaT>
-	static void axpby(future_transform<future<AlphaT>, AlphaF> alpha,
-	                  future_transform<future<BetaT>, BetaF> beta,
-	                  const vec_data & x,
-	                  vec_data & z) {
-		static_assert(std::is_convertible_v<AlphaT, scalar>,
-		              "axpby: future type must be convertible to scalar");
-		static_assert(std::is_convertible_v<BetaT, scalar>,
-		              "axpby: future type must be convertible to scalar");
+	template<class Alpha, class Beta>
+	static void axpby(Alpha alpha, Beta beta, const vec_data & x, vec_data & z) {
 		scheduler()
-			.execute<
-				tasks::template axpby_future<AlphaF, AlphaT, BetaF, BetaT>>(
+			.execute<tasks::template axpby<task_arg_t<Alpha>, task_arg_t<Beta>>>(
 				flecsi::exec::on,
 				z.topo(),
 				z.ref(),
 				x.ref(),
-				alpha.fut,
-				alpha.f,
-				beta.fut,
-				beta.f);
+				task_arg(std::move(alpha)),
+				task_arg(std::move(beta)));
 	}
 
 	static void abs(const vec_data & x, vec_data & y) {
@@ -477,35 +247,20 @@ struct topo_view {
 		}
 	}
 
-	static void add_scalar(const vec_data & x, scalar alpha, vec_data & y) {
+	template<class Alpha>
+	static void add_scalar(const vec_data & x, Alpha alpha, vec_data & y) {
+		using alpha_t = task_arg_t<Alpha>;
 		if (x.fid() == y.fid()) {
-			scheduler().execute<tasks::add_scalar_self>(
-				flecsi::exec::on, y.topo(), y.ref(), alpha);
+			scheduler().execute<tasks::template add_scalar_self<alpha_t>>(
+				flecsi::exec::on, y.topo(), y.ref(), task_arg(std::move(alpha)));
 		}
 		else {
-			scheduler().execute<tasks::add_scalar>(
-				flecsi::exec::on, y.topo(), y.ref(), x.ref(), alpha);
-		}
-	}
-
-	template<class F, class T>
-	static void add_scalar(const vec_data & x,
-	                       future_transform<future<T>, F> alpha,
-	                       vec_data & y) {
-		static_assert(std::is_convertible_v<T, scalar>,
-		              "add_scalar: future type must be convertible to scalar");
-		if (x.fid() == y.fid()) {
-			scheduler().execute<tasks::template add_scalar_self_future<F, T>>(
-				flecsi::exec::on, y.topo(), y.ref(), alpha.fut, alpha.f);
-		}
-		else {
-			scheduler().execute<tasks::template add_scalar_future<F, T>>(
+			scheduler().execute<tasks::template add_scalar<alpha_t>>(
 				flecsi::exec::on,
 				y.topo(),
 				y.ref(),
 				x.ref(),
-				alpha.fut,
-				alpha.f);
+				task_arg(std::move(alpha)));
 		}
 	}
 
@@ -534,8 +289,7 @@ struct topo_view {
 		else {
 			return scheduler()
 			    .reduce<tasks::lp_norm_local, flecsi::exec::fold::sum>(
-					flecsi::exec::on, x.topo(), x.ref(), p)
-			    .get();
+					flecsi::exec::on, x.topo(), x.ref(), p);
 		}
 	}
 
@@ -546,12 +300,12 @@ struct topo_view {
 			return fut;
 		}
 		else if constexpr (p == 2) {
-			return future_transform{std::move(fut),
-			                        [](auto v) { return std::sqrt(v); }};
+			return future_transform([](auto v) { return std::sqrt(v); },
+			                        std::move(fut));
 		}
 		else {
-			return future_transform{std::move(fut),
-			                        [](auto v) { return std::pow(v, 1. / p); }};
+			return future_transform([](auto v) { return std::pow(v, 1. / p); },
+			                        std::move(fut));
 		}
 	}
 

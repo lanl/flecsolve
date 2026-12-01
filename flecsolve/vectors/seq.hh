@@ -296,12 +296,7 @@ struct seq_ops {
 protected:
 	template<class T>
 	static scalar scalar_value(T value) {
-		return value;
-	}
-
-	template<class F, class T>
-	static scalar scalar_value(future_transform<future<T>, F> value) {
-		return value.get();
+		return resolve(std::move(value));
 	}
 
 	template<class X, class Y>

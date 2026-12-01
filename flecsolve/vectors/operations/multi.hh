@@ -201,91 +201,76 @@ struct multi {
 	}
 
 	static auto min(const vec_data & x) {
-		auto futs = apply_ret(
-			[](const auto & x) { return x.min(); }, make_is(), x.components);
-
-		return future_transform{
-			future_vector{std::move(futs)}, [](auto && v) {
-				return std::apply(
-					[](auto... vs) {
-						std::array<real, num_vecs> vals{vs...};
-						return *std::min_element(vals.begin(), vals.end());
-					},
-					v);
-			}};
+		return combine(
+			[](auto... vs) {
+				std::array<real, num_vecs> vals{vs...};
+				return *std::min_element(vals.begin(), vals.end());
+			},
+			apply_ret(
+				[](const auto & x) { return x.min(); }, make_is(), x.components));
 	}
 
 	static auto max(const vec_data & y) {
-		auto futs = apply_ret(
-			[](const auto & x) { return x.max(); }, make_is(), y.components);
-
-		return future_transform{
-			future_vector{std::move(futs)}, [](auto && v) {
-				return std::apply(
-					[](auto... vs) {
-						std::array<real, num_vecs> vals{vs...};
-						return *std::max_element(vals.begin(), vals.end());
-					},
-					v);
-			}};
+		return combine(
+			[](auto... vs) {
+				std::array<real, num_vecs> vals{vs...};
+				return *std::max_element(vals.begin(), vals.end());
+			},
+			apply_ret(
+				[](const auto & x) { return x.max(); }, make_is(), y.components));
 	}
 
 	template<unsigned short p>
 	static auto lp_norm(const vec_data & x) {
-		auto futs = apply_ret(
-			[](const auto & x) {
-				return std::remove_reference_t<
-					decltype(x)>::ops::template lp_norm_local<p>(x.data);
+		return combine(
+			[](auto... vs) {
+				auto sum = (vs + ...);
+				if constexpr (p == 1) {
+					return sum;
+				}
+				else if constexpr (p == 2) {
+					return std::sqrt(sum);
+				}
+				else {
+					return std::pow(sum, 1. / p);
+				}
 			},
-			make_is(),
-			x.components);
-
-		return future_transform{future_vector{std::move(futs)}, [](auto && v) {
-									return std::apply(
-										[](auto... vs) {
-											auto sum = (vs + ...);
-											if constexpr (p == 1) {
-												return sum;
-											}
-											else if constexpr (p == 2) {
-												return std::sqrt(sum);
-											}
-											else {
-												return std::pow(sum, 1. / p);
-											}
-										},
-										v);
-								}};
+			apply_ret(
+				[](const auto & x) {
+					return std::remove_reference_t<
+						decltype(x)>::ops::template lp_norm_local<p>(x.data);
+				},
+				make_is(),
+				x.components));
 	}
 
 	static auto inf_norm(const vec_data & x) {
-		auto futs = apply_ret([](const auto & x) { return x.inf_norm(); },
-		                      make_is(),
-		                      x.components);
-
-		return future_transform{
-			future_vector{std::move(futs)}, [](auto && v) {
-				return std::apply(
-					[](auto... vs) {
-						std::array<real, num_vecs> vals{vs...};
-						return *std::max_element(vals.begin(), vals.end());
-					},
-					v);
-			}};
+		return combine(
+			[](auto... vs) {
+				std::array<real, num_vecs> vals{vs...};
+				return *std::max_element(vals.begin(), vals.end());
+			},
+			apply_ret([](const auto & x) { return x.inf_norm(); },
+		              make_is(),
+		              x.components));
 	}
 
 	template<class T>
 	static auto dot(const vec_data & x, const T & y) {
-		auto futs =
+		return combine(
+			[](auto... vs) { return (vs + ...); },
 			apply_ret([](const auto & x, const auto & y) { return x.dot(y); },
 		              make_is(),
 		              x.components,
-		              y.components);
+		              y.components));
+	}
 
-		return future_transform{
-			future_vector{std::move(futs)}, [](auto && v) {
-				return std::apply([](auto... vs) { return (vs + ...); }, v);
-			}};
+	// Defer f over a tuple of component results.
+	template<class F, class... Futs>
+	static auto combine(F f, std::tuple<Futs...> futs) {
+		return std::apply(
+			[&](Futs &... fs) { return future_transform(f, std::move(fs)...); },
+			futs);
 	}
 
 	template<std::size_t I, class F, class... Multis>

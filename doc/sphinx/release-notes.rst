@@ -63,6 +63,14 @@ Added
 * ``num_step_rejects()`` on the RK23 and RK45 integrators.
 * A ``flecsolve-doc`` CMake target that builds the Sphinx documentation
   when ``sphinx-build`` is available.
+* Arithmetic on scalar futures: ``+``, ``-``, ``*``, ``/``, and unary ``-``
+  combine futures, deferred expressions, and arithmetic or complex values
+  into a ``flecsolve::future_expr``. ``flecsolve::future_transform(f,
+  args...)`` defers any other function of several futures. Vector
+  operations accept these expressions as scalar arguments and evaluate
+  them in the consuming task.
+* Multivector reductions (``dot``, norms, ``min``, ``max``) can be passed
+  directly as scalar arguments to vector operations.
 
 Changed
 ~~~~~~~
@@ -76,6 +84,13 @@ Changed
   with ``type`` in ``[time-integrator]`` and hold method settings in
   ``[time-integrator.options]``; configurations written for the previous
   examples must be updated to this layout.
+* ``flecsolve::future_transform`` is now a function taking the callable
+  first, ``future_transform(f, args...)``, and returns a
+  ``flecsolve::future_expr``; replace ``future_transform{fut, f}`` with
+  ``future_transform(f, fut)``. The ``scalar_ops`` functors and
+  ``future_vector`` are removed.
+* Vector operations given a future scalar no longer wait for the future on
+  the host before returning.
 
 Fixed
 ~~~~~
@@ -86,3 +101,6 @@ Fixed
 * BDF steppers and integrators can be moved between operations without
   their solution history referring to the moved-from work vectors.
 * Several ``bdf::stepper`` members are now initialized before first use.
+* ``linear_sum`` on FleCSI topology vectors wrote its result into ``x``
+  instead of the output when the output was the same vector as ``y``.
+* ``lp_norm<p>`` for ``p > 2`` on FleCSI topology vectors failed to compile.

@@ -61,42 +61,63 @@ Future-valued scalars
 
 Scalar arguments to ``set_scalar``, ``scale`` (both forms), ``axpy``,
 ``axpby``, ``linear_sum``, and ``add_scalar`` can be ordinary values,
-``flecsolve::future<T>`` values, or
-``flecsolve::future_transform<flecsolve::future<T>, F>`` values. The scalar
-or underlying future value must be convertible to the vector's ``scalar``
-type. ``flecsolve::future<T>`` names a FleCSI single-launch future; it is
-not ``std::future``. For operations with two coefficients, either or both
-can be futures.
+``flecsolve::future<T>`` values, or deferred scalar expressions
+(``flecsolve::future_expr``). The value must be convertible to the
+vector's ``scalar`` type. ``flecsolve::future<T>`` names a FleCSI
+single-launch future. For operations with two coefficients, either or
+both can be futures.
 
-For topology-backed vectors, the operation passes the future and its
-scalar transform to the consuming FleCSI task. The task evaluates the
-transform when it executes, after the future's value is available. This
-allows a reduction result to feed a vector operation without an explicit
+For topology-backed vectors, the operation passes every future in the
+expression to the consuming FleCSI task, and the task evaluates the
+expression when it executes, after the futures' values are available. This
+allows reduction results to feed a vector operation without an explicit
 ``get()`` in application code:
 
 .. code-block:: cpp
 
-   auto alpha = x.dot(x);
-   out.axpy(alpha, x, y);       // out = alpha * x + y
-   out.scale(x.l2norm());      // the norm's transform runs in the task
+   auto alpha = x.dot(x);       // deferred reduction result, no host get()
+   out.axpy(alpha, x, y);       // out = alpha * x + y, when alpha is available
+   out.scale(x.l2norm());      // the norm's sqrt runs in the task
 
-``flecsolve/util/future.hh`` defines ``future_transform``, which pairs a
-future with a callable. ``flecsolve/util/scalar_ops.hh`` supplies scalar
-transforms and multiplication of a FleCSI future by a scalar of the same
-type. Bring the multiplication overload into scope outside the
-``flecsolve`` namespace:
+``flecsolve/util/future.hh`` defines ``+``, ``-``, ``*``, ``/``, and unary
+``-`` for scalar futures. Each operand may be a future, an expression, or an
+arithmetic or ``std::complex`` value, and at least one must be a future or
+expression. Results can be combined further and passed to any of the
+operations above:
 
 .. code-block:: cpp
 
    using flecsolve::operator*;
+   using flecsolve::operator/;
    auto dt = flecsi::make_future(0.01);
-   out.axpy(0.5 * dt, x, y);   // multiply dt by 0.5 in the vector task
+   out.axpy(0.5 * dt, x, y);                // multiply dt by 0.5 in the task
+   x.axpy(r.dot(r) / p.dot(q), p, x);       // both reductions feed one task
 
-These overloads do not provide arbitrary arithmetic on future expressions.
-Calling ``get()`` explicitly resolves a future (and applies its transform)
-in the caller; reserve that for code that needs the value, such as a host
-convergence decision. Custom vector backends must implement the corresponding
-future-transform operations to support these scalar arguments.
+The using-declarations are needed outside the ``flecsolve`` namespace when
+no operand is already an expression, because argument-dependent lookup does
+not search ``flecsolve`` for ``flecsi::future`` operands.
+
+``flecsolve::future_transform(f, args...)`` defers any other computation. It
+returns an expression whose value is ``f`` applied to the values of
+``args``, which can be futures, expressions, or plain values:
+
+.. code-block:: cpp
+
+   auto norm = flecsolve::future_transform(
+       [](double a, double b) { return std::sqrt(a * a + b * b); },
+       x.l2norm(), y.l2norm());
+   out.scale(norm, x);
+
+The callable is copied into each task that consumes the expression, so it
+should be a captureless lambda or a small copyable function object.
+
+Calling ``get()`` explicitly resolves an expression in the caller; reserve
+that for code that needs the value, such as a host convergence decision.
+Custom vector backends receive the scalar argument unchanged. A backend that
+launches FleCSI tasks passes ``flecsolve::task_arg(alpha)`` as a task
+argument of type ``flecsolve::task_arg_t<Alpha>`` and calls
+``flecsolve::resolve`` on it inside the task. A host backend calls
+``flecsolve::resolve(alpha)`` directly.
 
 FleCSI topology views
 ~~~~~~~~~~~~~~~~~~~~~
