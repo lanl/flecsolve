@@ -68,55 +68,32 @@ struct topo_tasks {
 		return res;
 	}
 
+	template<class Alpha>
 	static void set_to_scalar(flecsi::exec::accelerator s,
 	                          topo_acc m,
 	                          acc<wo> x,
-	                          scalar val) noexcept {
+	                          Alpha alpha) noexcept {
+		const scalar val = resolve(std::move(alpha));
 		s.executor().forall(dof, util::dofs(m)) { x[dof] = val; };
 	}
 
-	template<class F, class T>
-	static void set_to_scalar_future(flecsi::exec::accelerator s,
-	                                 topo_acc m,
-	                                 acc<wo> x,
-	                                 future<T> fut,
-	                                 F f) noexcept {
-		scalar val = f(fut.get());
-		set_to_scalar(s, m, x, val);
-	}
-
+	template<class Alpha>
 	static void scale_self(flecsi::exec::accelerator s,
 	                       topo_acc m,
 	                       acc<rw> x,
-	                       scalar val) noexcept {
+	                       Alpha alpha) noexcept {
+		const scalar val = resolve(std::move(alpha));
 		s.executor().forall(dof, util::dofs(m)) { x[dof] *= val; };
 	}
 
-	template<class F, class T>
-	static void scale_self_future(flecsi::exec::accelerator s,
-	                              topo_acc m,
-	                              acc<rw> x,
-	                              future<T> fut,
-	                              F f) noexcept {
-		scale_self(s, m, x, f(fut.get()));
-	}
-
+	template<class Alpha>
 	static void scale(flecsi::exec::accelerator s,
 	                  topo_acc m,
 	                  acc<ro> x,
 	                  acc<wo> y,
-	                  scalar val) noexcept {
+	                  Alpha alpha) noexcept {
+		const scalar val = resolve(std::move(alpha));
 		s.executor().forall(dof, util::dofs(m)) { y[dof] = x[dof] * val; };
-	}
-
-	template<class F, class T>
-	static void scale_future(flecsi::exec::accelerator s,
-	                         topo_acc m,
-	                         acc<ro> x,
-	                         acc<wo> y,
-	                         future<T> fut,
-	                         F f) noexcept {
-		scale(s, m, x, y, f(fut.get()));
 	}
 
 	template<class OtherAcc>
@@ -217,64 +194,30 @@ struct topo_tasks {
 		s.executor().forall(dof, util::dofs(m)) { x[dof] = 1.0 / y[dof]; };
 	}
 
+	template<class Alpha, class Beta>
 	static void linear_sum(flecsi::exec::accelerator s,
 	                       topo_acc m,
 	                       acc<wo> z,
-	                       scalar alpha,
+	                       Alpha alpha_arg,
 	                       acc<ro> x,
-	                       scalar beta,
+	                       Beta beta_arg,
 	                       acc<ro> y) noexcept {
-
+		const scalar alpha = resolve(std::move(alpha_arg));
+		const scalar beta = resolve(std::move(beta_arg));
 		s.executor().forall(dof, util::dofs(m)) {
 			z[dof] = alpha * x[dof] + beta * y[dof];
 		};
 	}
 
-	template<class F, class T>
-	static void linear_sum_alpha_future(flecsi::exec::accelerator s,
-	                                    topo_acc m,
-	                                    acc<wo> z,
-	                                    future<T> alpha_fut,
-	                                    F alpha_f,
-	                                    acc<ro> x,
-	                                    scalar beta,
-	                                    acc<ro> y) noexcept {
-		linear_sum(s, m, z, alpha_f(alpha_fut.get()), x, beta, y);
-	}
-
-	template<class F, class T>
-	static void linear_sum_beta_future(flecsi::exec::accelerator s,
-	                                   topo_acc m,
-	                                   acc<wo> z,
-	                                   scalar alpha,
-	                                   acc<ro> x,
-	                                   future<T> beta_fut,
-	                                   F beta_f,
-	                                   acc<ro> y) noexcept {
-		linear_sum(s, m, z, alpha, x, beta_f(beta_fut.get()), y);
-	}
-
-	template<class AlphaF, class AlphaT, class BetaF, class BetaT>
-	static void linear_sum_future(flecsi::exec::accelerator s,
-	                              topo_acc m,
-	                              acc<wo> z,
-	                              future<AlphaT> alpha_fut,
-	                              AlphaF alpha_f,
-	                              acc<ro> x,
-	                              future<BetaT> beta_fut,
-	                              BetaF beta_f,
-	                              acc<ro> y) noexcept {
-		linear_sum(
-			s, m, z, alpha_f(alpha_fut.get()), x, beta_f(beta_fut.get()), y);
-	}
-
-	template<bool inv>
+	template<bool inv, class Alpha, class Beta>
 	static void linear_sum_self(flecsi::exec::accelerator s,
 	                            topo_acc m,
 	                            acc<rw> z,
 	                            acc<ro> x,
-	                            scalar alpha,
-	                            scalar beta) noexcept {
+	                            Alpha alpha_arg,
+	                            Beta beta_arg) noexcept {
+		const scalar alpha = resolve(std::move(alpha_arg));
+		const scalar beta = resolve(std::move(beta_arg));
 		s.executor().forall(dof, util::dofs(m)) {
 			if constexpr (inv) {
 				z[dof] = alpha * z[dof] + beta * x[dof];
@@ -285,70 +228,26 @@ struct topo_tasks {
 		};
 	}
 
-	template<bool inv, class F, class T>
-	static void linear_sum_self_alpha_future(flecsi::exec::accelerator s,
-	                                         topo_acc m,
-	                                         acc<rw> z,
-	                                         acc<ro> x,
-	                                         future<T> alpha_fut,
-	                                         F alpha_f,
-	                                         scalar beta) noexcept {
-		linear_sum_self<inv>(s, m, z, x, alpha_f(alpha_fut.get()), beta);
-	}
-
-	template<bool inv, class F, class T>
-	static void linear_sum_self_beta_future(flecsi::exec::accelerator s,
-	                                        topo_acc m,
-	                                        acc<rw> z,
-	                                        acc<ro> x,
-	                                        scalar alpha,
-	                                        future<T> beta_fut,
-	                                        F beta_f) noexcept {
-		linear_sum_self<inv>(s, m, z, x, alpha, beta_f(beta_fut.get()));
-	}
-
-	template<bool inv, class AlphaF, class AlphaT, class BetaF, class BetaT>
-	static void linear_sum_self_future(flecsi::exec::accelerator s,
-	                                   topo_acc m,
-	                                   acc<rw> z,
-	                                   acc<ro> x,
-	                                   future<AlphaT> alpha_fut,
-	                                   AlphaF alpha_f,
-	                                   future<BetaT> beta_fut,
-	                                   BetaF beta_f) noexcept {
-		linear_sum_self<inv>(
-			s, m, z, x, alpha_f(alpha_fut.get()), beta_f(beta_fut.get()));
-	}
-
+	template<class Alpha>
 	static void axpy(flecsi::exec::accelerator s,
 	                 topo_acc m,
 	                 acc<wo> z,
-	                 scalar alpha,
+	                 Alpha alpha_arg,
 	                 acc<ro> x,
 	                 acc<ro> y) noexcept {
+		const scalar alpha = resolve(std::move(alpha_arg));
 		s.executor().forall(dof, util::dofs(m)) {
 			z[dof] = alpha * x[dof] + y[dof];
 		};
 	}
 
-	template<class F, class T>
-	static void axpy_future(flecsi::exec::accelerator s,
-	                        topo_acc m,
-	                        acc<wo> z,
-	                        future<T> alpha_fut,
-	                        F f,
-	                        acc<ro> x,
-	                        acc<ro> y) noexcept {
-		scalar alpha = f(alpha_fut.get());
-		axpy(s, m, z, alpha, x, y);
-	}
-
-	template<bool inv>
+	template<bool inv, class Alpha>
 	static void axpy_self(flecsi::exec::accelerator s,
 	                      topo_acc m,
 	                      acc<rw> z,
 	                      acc<ro> x,
-	                      scalar alpha) noexcept {
+	                      Alpha alpha_arg) noexcept {
+		const scalar alpha = resolve(std::move(alpha_arg));
 		s.executor().forall(dof, util::dofs(m)) {
 			if constexpr (inv) {
 				z[dof] = alpha * z[dof] + x[dof];
@@ -359,60 +258,18 @@ struct topo_tasks {
 		};
 	}
 
-	template<bool inv, class F, class T>
-	static void axpy_self_future(flecsi::exec::accelerator s,
-	                             topo_acc m,
-	                             acc<rw> z,
-	                             acc<ro> x,
-	                             future<T> alpha_fut,
-	                             F f) noexcept {
-		scalar alpha = f(alpha_fut.get());
-		axpy_self<inv>(s, m, z, x, alpha);
-	}
-
+	template<class Alpha, class Beta>
 	static void axpby(flecsi::exec::accelerator s,
 	                  topo_acc m,
 	                  acc<rw> y,
 	                  acc<ro> x,
-	                  scalar alpha,
-	                  scalar beta) noexcept {
+	                  Alpha alpha_arg,
+	                  Beta beta_arg) noexcept {
+		const scalar alpha = resolve(std::move(alpha_arg));
+		const scalar beta = resolve(std::move(beta_arg));
 		s.executor().forall(dof, util::dofs(m)) {
 			y[dof] = alpha * x[dof] + beta * y[dof];
 		};
-	}
-
-	template<class F, class T>
-	static void axpby_alpha_future(flecsi::exec::accelerator s,
-	                               topo_acc m,
-	                               acc<rw> y,
-	                               acc<ro> x,
-	                               future<T> alpha_fut,
-	                               F alpha_f,
-	                               scalar beta) noexcept {
-		axpby(s, m, y, x, alpha_f(alpha_fut.get()), beta);
-	}
-
-	template<class F, class T>
-	static void axpby_beta_future(flecsi::exec::accelerator s,
-	                              topo_acc m,
-	                              acc<rw> y,
-	                              acc<ro> x,
-	                              scalar alpha,
-	                              future<T> beta_fut,
-	                              F beta_f) noexcept {
-		axpby(s, m, y, x, alpha, beta_f(beta_fut.get()));
-	}
-
-	template<class AlphaF, class AlphaT, class BetaF, class BetaT>
-	static void axpby_future(flecsi::exec::accelerator s,
-	                         topo_acc m,
-	                         acc<rw> y,
-	                         acc<ro> x,
-	                         future<AlphaT> alpha_fut,
-	                         AlphaF alpha_f,
-	                         future<BetaT> beta_fut,
-	                         BetaF beta_f) noexcept {
-		axpby(s, m, y, x, alpha_f(alpha_fut.get()), beta_f(beta_fut.get()));
 	}
 
 	static void
@@ -427,38 +284,23 @@ struct topo_tasks {
 		s.executor().forall(dof, util::dofs(m)) { y[dof] = std::abs(x[dof]); };
 	}
 
+	template<class Alpha>
 	static void add_scalar_self(flecsi::exec::accelerator s,
 	                            topo_acc m,
 	                            acc<rw> x,
-	                            scalar alpha) noexcept {
+	                            Alpha alpha_arg) noexcept {
+		const scalar alpha = resolve(std::move(alpha_arg));
 		s.executor().forall(dof, util::dofs(m)) { x[dof] += alpha; };
 	}
 
-	template<class F, class T>
-	static void add_scalar_self_future(flecsi::exec::accelerator s,
-	                                   topo_acc m,
-	                                   acc<rw> x,
-	                                   future<T> alpha_fut,
-	                                   F alpha_f) noexcept {
-		add_scalar_self(s, m, x, alpha_f(alpha_fut.get()));
-	}
-
+	template<class Alpha>
 	static void add_scalar(flecsi::exec::accelerator s,
 	                       topo_acc m,
 	                       acc<wo> y,
 	                       acc<ro> x,
-	                       scalar alpha) noexcept {
+	                       Alpha alpha_arg) noexcept {
+		const scalar alpha = resolve(std::move(alpha_arg));
 		s.executor().forall(dof, util::dofs(m)) { y[dof] = x[dof] + alpha; };
-	}
-
-	template<class F, class T>
-	static void add_scalar_future(flecsi::exec::accelerator s,
-	                              topo_acc m,
-	                              acc<wo> y,
-	                              acc<ro> x,
-	                              future<T> alpha_fut,
-	                              F alpha_f) noexcept {
-		add_scalar(s, m, y, x, alpha_f(alpha_fut.get()));
 	}
 
 	static real lp_norm_local(flecsi::exec::accelerator s,

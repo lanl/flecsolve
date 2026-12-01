@@ -165,6 +165,8 @@ int vectest(flecsi::scheduler & s) {
 		tmp.copy(x);
 		tmp.scale(flecsi::make_future(3.5));
 		EXPECT_TRUE(run(tmp, msh, scale));
+		tmp.scale(future_transform([](auto) { return 3.5; }, x.inf_norm()), x);
+		EXPECT_TRUE(run(tmp, msh, scale));
 
 		y.add_scalar(y, 2);
 		tmp.reciprocal(y);

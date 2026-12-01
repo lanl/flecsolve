@@ -24,7 +24,7 @@ This is useful when different operators own different physics variables
 but a solver or time integrator needs to carry the coupled state as one
 object.
 
-Scalar coefficients can also be FleCSI futures or deferred scalar transforms.
+Scalar coefficients can also be FleCSI futures or deferred scalar expressions built from them.
 Pass reduction results directly to vector operations when the caller does
 not need their values. See :ref:`future-scalars` for supported operations
 and examples.
