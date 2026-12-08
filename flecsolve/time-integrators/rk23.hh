@@ -110,32 +110,27 @@ struct stepper {
 		auto & F = params.get_operator();
 		auto & [k1, k2, k3, k4, z, next] = params.get_work();
 
-		auto dt_1_2 = 0.5 * dt;
-		auto dt_3_4 = 0.75 * dt;
-		auto dt_1_9 = (1. / 9.) * dt;
-		auto dt_1_72 = (1. / 72.) * dt;
-
 		// k1 = f(tn, un)
 		F.apply(curr, k1);
 		// u* = un + k1 * dt/2
-		next.axpy(std::move(dt_1_2), k1, curr);
+		next.axpy(0.5 * dt, k1, curr);
 		// k2 = f(t+dt/2, u*)
 		F.apply(next, k2);
 		// u* = un + 0.75 *k2 * dt
-		next.axpy(std::move(dt_3_4), k2, curr);
+		next.axpy(0.75 * dt, k2, curr);
 		// k3 = f(t + 0.75dt, u*)
 		F.apply(next, k3);
 
 		next.linear_sum(2.0, k1, 3.0, k2);
 		next.axpy(4.0, k3, next);
-		next.axpy(std::move(dt_1_9), next, curr);
+		next.axpy(dt / 9.0, next, curr);
 
 		F.apply(next, k4);
 
 		z.linear_sum(-5., k1, 6., k2);
 		z.axpy(8., k3, z);
 		z.axpy(-9., k4, z);
-		z.scale(std::move(dt_1_72));
+		z.scale(dt / 72.);
 		out.copy(next);
 	}
 
